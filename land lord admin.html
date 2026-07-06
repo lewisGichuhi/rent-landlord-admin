@@ -42,6 +42,7 @@
         .payment-row .amount { flex: 1; text-align: right; margin-right: 8px; }
         .payment-row .actions { flex: 0 0 auto; }
         .payment-row .no-payments { color: #64748b; text-align: center; width: 100%; }
+        .total-paid-display { font-size: 0.9em; color: #10b981; margin-top: 4px; }
     </style>
 </head>
 <body>
@@ -95,15 +96,13 @@
                 const t = ledger[id];
                 const last = Number(t.lastMonth || 0);
                 const cur = Number(t.current || 0);
-                const paid = Number(t.paid || 0);
 
-                // Payments log: individual dated entries, summed on top of the legacy "paid" field.
+                // Payments log: individual dated entries ONLY (no lump sum paid field)
                 const paymentsObj = t.payments || {};
                 const paymentEntries = Object.keys(paymentsObj).map(pid => ({ pid, ...paymentsObj[pid] }));
                 paymentEntries.sort((a, b) => (a.date || "").localeCompare(b.date || ""));
-                const paymentsSum = paymentEntries.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+                const totalPaid = paymentEntries.reduce((sum, p) => sum + Number(p.amount || 0), 0);
 
-                const totalPaid = paid + paymentsSum;
                 const bal = (last + cur) - totalPaid;
                 gOwed += bal; gPaid += totalPaid;
                 const pin = t.pin !== undefined && t.pin !== null ? t.pin : "";
@@ -121,7 +120,7 @@
                         </div>
                     `).join("");
                 } else {
-                    paymentRowsHtml = `<div class="payment-row"><span class="no-payments">No dated payments logged yet</span></div>`;
+                    paymentRowsHtml = `<div class="payment-row"><span class="no-payments">No payments logged yet</span></div>`;
                 }
 
                 const todayStr = new Date().toISOString().slice(0, 10);
@@ -146,7 +145,6 @@
                         <div style="font-size: 1.5em; font-weight:900;">Bal: ${bal}</div>
                         <span class="label">Last Month Bal:</span><input type="number" value="${last}" onblur="update('${id}','lastMonth',this.value)">
                         <span class="label">Current Rent:</span><input type="number" value="${cur}" onblur="update('${id}','current',this.value)">
-                        <span class="label">Amount Paid (legacy lump sum):</span><input type="number" value="${paid}" onblur="update('${id}','paid',this.value)">
                         <span class="label">Login PIN:</span><input type="text" class="pin-input" inputmode="numeric" pattern="[0-9]*" maxlength="6" value="${pin}" onblur="updatePin('${id}',this.value)">
                         <span class="label">Phone Number:</span><input type="tel" value="${phone}" placeholder="e.g. 2547XXXXXXXX" onblur="updatePhone('${id}',this.value)">
 
@@ -191,12 +189,10 @@
             snap.forEach(c => {
                 const t = c.val();
                 const paymentsObj = t.payments || {};
-                const paymentsSum = Object.values(paymentsObj).reduce((sum, p) => sum + Number(p.amount || 0), 0);
-                const totalPaid = Number(t.paid || 0) + paymentsSum;
+                const totalPaid = Object.values(paymentsObj).reduce((sum, p) => sum + Number(p.amount || 0), 0);
                 const newLast = (Number(t.lastMonth || 0) + Number(t.current || 0)) - totalPaid;
                 updates[`${c.key}/lastMonth`] = newLast;
                 updates[`${c.key}/current`] = 3000; // Default rent
-                updates[`${c.key}/paid`] = 0;
                 updates[`${c.key}/payments`] = null; // clear dated payment log for the new month
             });
             db.ref("tenant_ledger").update(updates);
@@ -222,8 +218,7 @@
         db.ref(`tenant_ledger/${id}/phone`).set(cleaned);
     };
 
-    // Adds a single dated payment entry. Stored separately from the legacy "paid" field
-    // and summed on top of it for the total, so nothing already recorded is touched.
+    // Adds a single dated payment entry.
     window.addPayment = (id) => {
         const dateVal = document.getElementById(`pdate-${id}`).value;
         const amtVal = document.getElementById(`pamt-${id}`).value;
@@ -242,7 +237,6 @@
             const newBal = prompt("Enter new Last Month Balance:");
             db.ref(`tenant_ledger/${id}/lastMonth`).set(Number(newBal));
             db.ref(`tenant_ledger/${id}/current`).set(0);
-            db.ref(`tenant_ledger/${id}/paid`).set(0);
             db.ref(`tenant_ledger/${id}/payments`).set(null);
         } else alert("Wrong PIN");
     };
