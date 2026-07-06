@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rent Dashboard</title>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: #f8fafc; padding: 15px; margin: 0; }
+        .grid { display: grid; grid-template-columns: 1fr; gap: 15px; }
+        .stats-bar { display: flex; gap: 10px; background: #1e293b; padding: 15px; border-radius: 12px; margin-bottom: 20px; border: 1px solid #334155; }
+        .stat-item { flex: 1; text-align: center; }
+        .stat-val { font-size: 1.2em; font-weight: bold; color: #38bdf8; }
+        .panel { background: #1e293b; padding: 20px; border-radius: 16px; border: 3px solid #334155; }
+        .border-paid { border-color: #10b981; color: #10b981; }
+        .border-owing { border-color: #ef4444; color: #ef4444; animation: glow 1.5s infinite; }
+        @keyframes glow { 0% { box-shadow: 0 0 5px #ef4444; } 50% { box-shadow: 0 0 15px #ef4444; } 100% { box-shadow: 0 0 5px #ef4444; } }
+        .profile-img { width: 80px; height: 80px; border-radius: 50%; object-fit: cover; margin-bottom: 10px; }
+        .label { font-size: 0.8em; color: #94a3b8; display: block; margin-top: 10px; }
+        input { width: 100%; padding: 8px; background: #0f172a; color: white; border: 1px solid #475569; border-radius: 6px; box-sizing: border-box; }
+        input.pin-input { color: #fbbf24; font-weight: bold; letter-spacing: 2px; border-color: #92400e; }
+        button { padding: 10px; cursor: pointer; border-radius: 8px; border: none; font-weight: bold; width: 100%; margin-top: 10px; background: #4f46e5; color: white; }
+        .contact-row { display: flex; gap: 8px; margin-top: 10px; }
+        .contact-row a { flex: 1; text-align: center; padding: 10px; border-radius: 8px; font-weight: bold; text-decoration: none; font-size: 0.85em; }
+        .call-btn { background: #0284c7; color: white; }
+        .whatsapp-btn { background: #25D366; color: #06210f; }
+        .no-phone { flex: 1; text-align: center; padding: 10px; border-radius: 8px; font-size: 0.85em; background: #334155; color: #94a3b8; }
+        .payment-log { max-height: 140px; overflow-y: auto; margin-top: 8px; background: #0f172a; border-radius: 8px; padding: 8px; }
+        .payment-row { display: flex; justify-content: space-between; font-size: 0.85em; padding: 4px 2px; border-bottom: 1px solid #1e293b; color: #cbd5e1; align-items: center; }
+        .payment-row:last-child { border-bottom: none; }
+        .payment-row .delete-btn { background: #ef4444; color: white; border: none; border-radius: 4px; padding: 2px 8px; cursor: pointer; font-size: 0.75em; }
+        .payment-row .delete-btn:hover { background: #dc2626; }
+        .add-payment-row { display: flex; gap: 6px; margin-top: 8px; }
+        .add-payment-row input { flex: 1; }
+        .add-payment-row button { width: auto; padding: 8px 14px; margin-top: 0; background: #10b981; }
+        .access-note { color: #94a3b8; font-size: 0.9em; line-height: 1.4; margin: 8px 0 0; }
+        .payment-actions { display: flex; gap: 8px; align-items: center; }
+        .payment-actions .delete-btn { background: #ef4444; color: white; border: none; border-radius: 4px; padding: 2px 10px; cursor: pointer; font-size: 0.75em; }
+        .payment-actions .delete-btn:hover { background: #dc2626; }
+        .payment-row .date { flex: 2; }
+        .payment-row .amount { flex: 1; text-align: right; margin-right: 8px; }
+        .payment-row .actions { flex: 0 0 auto; }
+        .payment-row .no-payments { color: #64748b; text-align: center; width: 100%; }
+    </style>
+</head>
+<body>
+
+<div id="authScreen" class="panel" style="max-width: 400px; margin: 50px auto;">
+    <h2>Owner/Admin Access</h2>
+    <input type="password" id="masterPin" placeholder="Enter dashboard access PIN">
+    <p class="access-note">This PIN is for the rent dashboard owner/admin to view and manage tenant records.</p>
+    <button onclick="checkMasterPin()">Access Dashboard</button>
+</div>
+
+<div id="dashboard" style="display:none;">
+    <div class="stats-bar">
+        <div class="stat-item"><div class="label">Total Owed</div><div class="stat-val" id="totalOwed">0</div></div>
+        <div class="stat-item"><div class="label">Total Paid</div><div class="stat-val" id="totalPaid" style="color: #10b981;">0</div></div>
+    </div>
+    <button style="background:#ef4444; margin-bottom: 20px;" onclick="rolloverMonth()">ROLL TO NEW MONTH</button>
+    <div class="grid" id="ledgerGrid"></div>
+</div>
+
+<script>
+    const firebaseConfig = {
+        apiKey: "AIzaSyDbkC9jWHaE7ztEqMer5XmB_nOEb35UtAI",
+        authDomain: "rent-collection-1b773.firebaseapp.com",
+        databaseURL: "https://rent-collection-1b773-default-rtdb.firebaseio.com",
+        projectId: "rent-collection-1b773",
+        storageBucket: "rent-collection-1b773.firebasestorage.app",
+        messagingSenderId: "1045895163870",
+        appId: "1:1045895163870:web:0e08ce6efef3b17fceb74f"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    function checkMasterPin() {
+        if(document.getElementById("masterPin").value === "126483") {
+            document.getElementById("authScreen").style.display = "none";
+            document.getElementById("dashboard").style.display = "block";
+            loadData();
+        } else alert("Invalid Master PIN");
+    }
+
+    function loadData() {
+        db.ref("tenant_ledger").on("value", (snap) => {
+            const ledger = snap.val() || {};
+            const grid = document.getElementById("ledgerGrid");
+            grid.innerHTML = "";
+            let gOwed = 0, gPaid = 0;
+
+            Object.keys(ledger).sort().forEach(id => {
+                const t = ledger[id];
+                const last = Number(t.lastMonth || 0);
+                const cur = Number(t.current || 0);
+                const paid = Number(t.paid || 0);
+
+                // Payments log: individual dated entries, summed on top of the legacy "paid" field.
+                const paymentsObj = t.payments || {};
+                const paymentEntries = Object.keys(paymentsObj).map(pid => ({ pid, ...paymentsObj[pid] }));
+                paymentEntries.sort((a, b) => (a.date || "").localeCompare(b.date || ""));
+                const paymentsSum = paymentEntries.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+
+                const totalPaid = paid + paymentsSum;
+                const bal = (last + cur) - totalPaid;
+                gOwed += bal; gPaid += totalPaid;
+                const pin = t.pin !== undefined && t.pin !== null ? t.pin : "";
+                const phone = t.phone ? String(t.phone).trim() : "";
+
+                let paymentRowsHtml = '';
+                if (paymentEntries.length) {
+                    paymentRowsHtml = paymentEntries.map(p => `
+                        <div class="payment-row">
+                            <span class="date">${p.date || '--'}</span>
+                            <span class="amount">Ksh ${Number(p.amount || 0).toLocaleString()}</span>
+                            <span class="actions">
+                                <button class="delete-btn" onclick="deletePayment('${id}', '${p.pid}')" title="Delete this payment entry">✕</button>
+                            </span>
+                        </div>
+                    `).join("");
+                } else {
+                    paymentRowsHtml = `<div class="payment-row"><span class="no-payments">No dated payments logged yet</span></div>`;
+                }
+
+                const todayStr = new Date().toISOString().slice(0, 10);
+
+                let contactHtml;
+                if (phone) {
+                    const waNumber = phone.replace(/[^\d]/g, "");
+                    const waMessage = encodeURIComponent(`Hello ${t.name || 'there'}, this is regarding your rent for House ${id}. Current balance: Ksh ${bal.toLocaleString()}. Kindly confirm your payment status.`);
+                    contactHtml = `
+                        <div class="contact-row">
+                            <a class="call-btn" href="tel:${phone}">📞 Call</a>
+                            <a class="whatsapp-btn" href="https://wa.me/${waNumber}?text=${waMessage}" target="_blank" rel="noopener">💬 WhatsApp</a>
+                        </div>`;
+                } else {
+                    contactHtml = `<div class="contact-row"><span class="no-phone">No phone number on file</span></div>`;
+                }
+                
+                grid.innerHTML += `
+                    <div class="panel ${bal > 0 ? 'border-owing' : 'border-paid'}">
+                        ${t.imgUrl ? `<img src="${t.imgUrl}" class="profile-img">` : ''}
+                        <h3>${t.name}</h3>
+                        <div style="font-size: 1.5em; font-weight:900;">Bal: ${bal}</div>
+                        <span class="label">Last Month Bal:</span><input type="number" value="${last}" onblur="update('${id}','lastMonth',this.value)">
+                        <span class="label">Current Rent:</span><input type="number" value="${cur}" onblur="update('${id}','current',this.value)">
+                        <span class="label">Amount Paid (legacy lump sum):</span><input type="number" value="${paid}" onblur="update('${id}','paid',this.value)">
+                        <span class="label">Login PIN:</span><input type="text" class="pin-input" inputmode="numeric" pattern="[0-9]*" maxlength="6" value="${pin}" onblur="updatePin('${id}',this.value)">
+                        <span class="label">Phone Number:</span><input type="tel" value="${phone}" placeholder="e.g. 2547XXXXXXXX" onblur="updatePhone('${id}',this.value)">
+
+                        <span class="label">Payment History (Total: Ksh ${totalPaid.toLocaleString()}):</span>
+                        <div class="payment-log">${paymentRowsHtml}</div>
+                        <div class="add-payment-row">
+                            <input type="date" id="pdate-${id}" value="${todayStr}">
+                            <input type="number" id="pamt-${id}" placeholder="Amount">
+                            <button onclick="addPayment('${id}')">Add</button>
+                        </div>
+
+                        ${contactHtml}
+                        <button style="background:#334155;" onclick="override('${id}')">Manual Override</button>
+                    </div>`;
+            });
+            document.getElementById("totalOwed").innerText = gOwed;
+            document.getElementById("totalPaid").innerText = gPaid;
+        });
+    }
+
+    // ============================================================
+    // DELETE INDIVIDUAL PAYMENT ENTRY - MAKES IT REVERSIBLE
+    // ============================================================
+    window.deletePayment = (tenantId, paymentId) => {
+        if (!confirm("Are you sure you want to delete this payment entry? This action cannot be undone.")) {
+            return;
+        }
+        db.ref(`tenant_ledger/${tenantId}/payments/${paymentId}`).remove()
+            .then(() => {
+                console.log(`✅ Payment ${paymentId} deleted for tenant ${tenantId}`);
+            })
+            .catch((err) => {
+                console.error("Error deleting payment:", err);
+                alert("Failed to delete payment. Please try again.");
+            });
+    };
+
+    window.rolloverMonth = () => {
+        if(!confirm("Are you sure? This will reset the month for everyone.")) return;
+        db.ref("tenant_ledger").once("value", (snap) => {
+            const updates = {};
+            snap.forEach(c => {
+                const t = c.val();
+                const paymentsObj = t.payments || {};
+                const paymentsSum = Object.values(paymentsObj).reduce((sum, p) => sum + Number(p.amount || 0), 0);
+                const totalPaid = Number(t.paid || 0) + paymentsSum;
+                const newLast = (Number(t.lastMonth || 0) + Number(t.current || 0)) - totalPaid;
+                updates[`${c.key}/lastMonth`] = newLast;
+                updates[`${c.key}/current`] = 3000; // Default rent
+                updates[`${c.key}/paid`] = 0;
+                updates[`${c.key}/payments`] = null; // clear dated payment log for the new month
+            });
+            db.ref("tenant_ledger").update(updates);
+        });
+    };
+
+    window.update = (id, key, val) => db.ref(`tenant_ledger/${id}/${key}`).set(Number(val));
+
+    // PIN is stored/edited as a string (not Number) so leading zeros like "0123" aren't stripped.
+    window.updatePin = (id, val) => {
+        const cleaned = String(val).trim();
+        if (!/^\d{4,6}$/.test(cleaned)) {
+            alert("PIN must be 4-6 digits. Change not saved.");
+            loadData(); // reload to reset the field to the real stored value
+            return;
+        }
+        db.ref(`tenant_ledger/${id}/pin`).set(cleaned);
+    };
+
+    // Phone stored as a plain string, e.g. "2547XXXXXXXX" (used for tel: and wa.me links).
+    window.updatePhone = (id, val) => {
+        const cleaned = String(val).trim();
+        db.ref(`tenant_ledger/${id}/phone`).set(cleaned);
+    };
+
+    // Adds a single dated payment entry. Stored separately from the legacy "paid" field
+    // and summed on top of it for the total, so nothing already recorded is touched.
+    window.addPayment = (id) => {
+        const dateVal = document.getElementById(`pdate-${id}`).value;
+        const amtVal = document.getElementById(`pamt-${id}`).value;
+        const amt = Number(amtVal);
+
+        if (!dateVal) { alert("Please pick a date."); return; }
+        if (!amtVal || isNaN(amt) || amt <= 0) { alert("Please enter a valid payment amount."); return; }
+
+        db.ref(`tenant_ledger/${id}/payments`).push({ date: dateVal, amount: amt })
+            .then(() => { document.getElementById(`pamt-${id}`).value = ""; })
+            .catch(() => alert("Could not save payment. Check your connection."));
+    };
+
+    window.override = (id) => {
+        if(prompt("Enter Override PIN:") === "4348") {
+            const newBal = prompt("Enter new Last Month Balance:");
+            db.ref(`tenant_ledger/${id}/lastMonth`).set(Number(newBal));
+            db.ref(`tenant_ledger/${id}/current`).set(0);
+            db.ref(`tenant_ledger/${id}/paid`).set(0);
+            db.ref(`tenant_ledger/${id}/payments`).set(null);
+        } else alert("Wrong PIN");
+    };
+</script>
+</body>
+</html>
