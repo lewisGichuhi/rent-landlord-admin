@@ -6,82 +6,509 @@
     <title>Rent Dashboard</title>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+    
+    <!-- Three.js for ColorBends background -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    
     <style>
-        body { font-family: 'Segoe UI', sans-serif; background: #0f172a; color: #f8fafc; padding: 15px; margin: 0; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: #0f172a;
+            color: #f8fafc;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 15px;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        /* ColorBends Background Container */
+        #bg-container {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 0;
+            background: #0f172a;
+        }
+
+        #bg-container canvas {
+            display: block;
+            width: 100% !important;
+            height: 100% !important;
+        }
+
+        .dashboard-wrapper {
+            width: 100%;
+            max-width: 800px;
+            position: relative;
+            z-index: 1;
+            max-height: 98vh;
+            overflow-y: auto;
+            padding: 10px;
+        }
+
+        .dashboard-wrapper::-webkit-scrollbar {
+            width: 6px;
+        }
+        .dashboard-wrapper::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .dashboard-wrapper::-webkit-scrollbar-thumb {
+            background: rgba(255,255,255,0.15);
+            border-radius: 10px;
+        }
+
         .grid { display: grid; grid-template-columns: 1fr; gap: 15px; }
-        .stats-bar { display: flex; gap: 10px; background: #1e293b; padding: 15px; border-radius: 12px; margin-bottom: 20px; border: 1px solid #334155; }
+        
+        .stats-bar {
+            display: flex;
+            gap: 10px;
+            background: rgba(30, 41, 59, 0.75);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            padding: 15px 20px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            border: 1px solid rgba(255,255,255,0.06);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+        }
         .stat-item { flex: 1; text-align: center; }
-        .stat-val { font-size: 1.2em; font-weight: bold; color: #38bdf8; }
-        .panel { background: #1e293b; padding: 20px; border-radius: 16px; border: 3px solid #334155; }
-        .border-paid { border-color: #10b981; color: #10b981; }
-        .border-owing { border-color: #ef4444; color: #ef4444; animation: glow 1.5s infinite; }
-        @keyframes glow { 0% { box-shadow: 0 0 5px #ef4444; } 50% { box-shadow: 0 0 15px #ef4444; } 100% { box-shadow: 0 0 5px #ef4444; } }
+        .stat-item .label { font-size: 0.7em; color: #94a3b8; text-transform: uppercase; letter-spacing: 1px; }
+        .stat-item .stat-val { font-size: 1.4em; font-weight: bold; color: #38bdf8; }
+
+        .panel {
+            background: rgba(30, 41, 59, 0.75);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            padding: 20px;
+            border-radius: 16px;
+            border: 1px solid rgba(255,255,255,0.06);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+        }
+        
+        .border-paid { border-color: rgba(16, 185, 129, 0.3); color: #10b981; }
+        .border-owing { border-color: rgba(239, 68, 68, 0.3); color: #ef4444; animation: glow 1.5s infinite; }
+        
+        @keyframes glow { 
+            0% { box-shadow: 0 0 5px rgba(239, 68, 68, 0.2); } 
+            50% { box-shadow: 0 0 15px rgba(239, 68, 68, 0.4); } 
+            100% { box-shadow: 0 0 5px rgba(239, 68, 68, 0.2); } 
+        }
+
         .profile-img { width: 80px; height: 80px; border-radius: 50%; object-fit: cover; margin-bottom: 10px; }
         .label { font-size: 0.8em; color: #94a3b8; display: block; margin-top: 10px; }
-        input { width: 100%; padding: 8px; background: #0f172a; color: white; border: 1px solid #475569; border-radius: 6px; box-sizing: border-box; }
-        input.pin-input { color: #fbbf24; font-weight: bold; letter-spacing: 2px; border-color: #92400e; }
-        button { padding: 10px; cursor: pointer; border-radius: 8px; border: none; font-weight: bold; width: 100%; margin-top: 10px; background: #4f46e5; color: white; }
+        
+        input {
+            width: 100%;
+            padding: 10px 12px;
+            background: rgba(15, 23, 42, 0.6);
+            color: white;
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 8px;
+            box-sizing: border-box;
+            transition: all 0.3s;
+        }
+        input:focus {
+            outline: none;
+            border-color: #6366f1;
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15);
+        }
+        input.pin-input { color: #fbbf24; font-weight: bold; letter-spacing: 2px; border-color: rgba(251, 191, 36, 0.3); }
+        
+        button {
+            padding: 10px 16px;
+            cursor: pointer;
+            border-radius: 8px;
+            border: none;
+            font-weight: 600;
+            width: 100%;
+            margin-top: 10px;
+            transition: all 0.3s;
+            background: linear-gradient(135deg, #4f46e5, #3730a3);
+            color: white;
+            box-shadow: 0 4px 15px rgba(79, 70, 229, 0.25);
+        }
+        button:hover { transform: translateY(-2px); box-shadow: 0 6px 25px rgba(79, 70, 229, 0.35); }
+        button:active { transform: translateY(0); }
+
+        .btn-danger { background: linear-gradient(135deg, #ef4444, #dc2626); box-shadow: 0 4px 15px rgba(239, 68, 68, 0.25); }
+        .btn-danger:hover { box-shadow: 0 6px 25px rgba(239, 68, 68, 0.35); }
+        .btn-success { background: linear-gradient(135deg, #10b981, #059669); box-shadow: 0 4px 15px rgba(16, 185, 129, 0.25); }
+        .btn-success:hover { box-shadow: 0 6px 25px rgba(16, 185, 129, 0.35); }
+        .btn-secondary { background: rgba(255,255,255,0.05); box-shadow: none; }
+        .btn-secondary:hover { background: rgba(255,255,255,0.1); box-shadow: none; }
+
         .contact-row { display: flex; gap: 8px; margin-top: 10px; }
-        .contact-row a { flex: 1; text-align: center; padding: 10px; border-radius: 8px; font-weight: bold; text-decoration: none; font-size: 0.85em; }
+        .contact-row a { flex: 1; text-align: center; padding: 10px; border-radius: 8px; font-weight: bold; text-decoration: none; font-size: 0.85em; transition: all 0.3s; }
         .call-btn { background: #0284c7; color: white; }
+        .call-btn:hover { background: #0369a1; }
         .whatsapp-btn { background: #25D366; color: #06210f; }
-        .no-phone { flex: 1; text-align: center; padding: 10px; border-radius: 8px; font-size: 0.85em; background: #334155; color: #94a3b8; }
-        .payment-log { max-height: 140px; overflow-y: auto; margin-top: 8px; background: #0f172a; border-radius: 8px; padding: 8px; }
-        .payment-row { display: flex; justify-content: space-between; font-size: 0.85em; padding: 4px 2px; border-bottom: 1px solid #1e293b; color: #cbd5e1; align-items: center; }
+        .whatsapp-btn:hover { background: #1da851; }
+        .no-phone { flex: 1; text-align: center; padding: 10px; border-radius: 8px; font-size: 0.85em; background: rgba(51, 65, 85, 0.5); color: #94a3b8; }
+
+        .payment-log { max-height: 140px; overflow-y: auto; margin-top: 8px; background: rgba(15, 23, 42, 0.3); border-radius: 8px; padding: 8px; }
+        .payment-log::-webkit-scrollbar { width: 4px; }
+        .payment-log::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 10px; }
+        
+        .payment-row {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.85em;
+            padding: 6px 4px;
+            border-bottom: 1px solid rgba(255,255,255,0.04);
+            color: #cbd5e1;
+            align-items: center;
+        }
         .payment-row:last-child { border-bottom: none; }
-        .payment-row .delete-btn { background: #ef4444; color: white; border: none; border-radius: 4px; padding: 2px 8px; cursor: pointer; font-size: 0.75em; }
+        .payment-row .delete-btn { background: #ef4444; color: white; border: none; border-radius: 4px; padding: 2px 8px; cursor: pointer; font-size: 0.75em; transition: all 0.2s; }
         .payment-row .delete-btn:hover { background: #dc2626; }
-        .add-payment-row { display: flex; gap: 6px; margin-top: 8px; }
-        .add-payment-row input { flex: 1; }
-        .add-payment-row button { width: auto; padding: 8px 14px; margin-top: 0; background: #10b981; }
-        .access-note { color: #94a3b8; font-size: 0.9em; line-height: 1.4; margin: 8px 0 0; }
-        .payment-actions { display: flex; gap: 8px; align-items: center; }
-        .payment-actions .delete-btn { background: #ef4444; color: white; border: none; border-radius: 4px; padding: 2px 10px; cursor: pointer; font-size: 0.75em; }
-        .payment-actions .delete-btn:hover { background: #dc2626; }
         .payment-row .date { flex: 2; }
         .payment-row .amount { flex: 1; text-align: right; margin-right: 8px; }
         .payment-row .actions { flex: 0 0 auto; }
         .payment-row .no-payments { color: #64748b; text-align: center; width: 100%; }
-        .total-paid-display { font-size: 0.9em; color: #10b981; margin-top: 4px; }
+
+        .add-payment-row { display: flex; gap: 6px; margin-top: 8px; }
+        .add-payment-row input { flex: 1; }
+        .add-payment-row button { width: auto; padding: 10px 18px; margin-top: 0; }
+
+        .access-note { color: #94a3b8; font-size: 0.9em; line-height: 1.4; margin: 8px 0 0; }
         .login-error { color: #ef4444; font-size: 0.9em; margin-top: 8px; text-align: center; }
         .loading-spinner { display: inline-block; width: 20px; height: 20px; border: 2px solid rgba(255,255,255,0.1); border-top-color: #4f46e5; border-radius: 50%; animation: spin 0.8s linear infinite; margin-right: 8px; vertical-align: middle; }
         @keyframes spin { to { transform: rotate(360deg); } }
-        .update-pin-section { margin-top: 15px; padding-top: 15px; border-top: 1px solid #334155; }
-        .update-pin-section input { max-width: 200px; }
-        .update-pin-section button { background: #10b981; max-width: 200px; }
+
+        .update-pin-section { margin-top: 20px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,0.06); }
+        .update-pin-section input { max-width: 250px; }
+        .update-pin-section button { max-width: 250px; background: linear-gradient(135deg, #10b981, #059669); }
+
+        /* Auth Screen */
+        #authScreen {
+            max-width: 420px;
+            margin: 0 auto;
+            text-align: center;
+        }
+        #authScreen h2 {
+            font-size: 24px;
+            margin-bottom: 8px;
+            background: linear-gradient(to right, #a5b4fc, #818cf8, #6366f1);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        #authScreen .logo-icon {
+            font-size: 56px;
+            display: block;
+            margin-bottom: 8px;
+        }
+
+        @media (max-width: 600px) {
+            .stats-bar { flex-wrap: wrap; }
+            .stat-item { flex: 1 1 50%; }
+            .add-payment-row { flex-wrap: wrap; }
+            .add-payment-row input { flex: 1 1 100%; }
+            .add-payment-row button { width: 100%; }
+            .update-pin-section input { max-width: 100%; }
+            .update-pin-section button { max-width: 100%; }
+        }
     </style>
 </head>
 <body>
 
-<!-- AUTH SCREEN -->
-<div id="authScreen" class="panel" style="max-width: 400px; margin: 50px auto;">
-    <h2>Owner/Admin Access</h2>
-    <input type="password" id="masterPin" placeholder="Enter dashboard access PIN">
-    <p class="access-note">This PIN is for the rent dashboard owner/admin to view and manage tenant records.</p>
-    <button onclick="checkMasterPin()">Access Dashboard</button>
-    <div id="loginError" class="login-error"></div>
-    <div id="loginLoading" style="display:none; text-align:center; margin-top:10px;">
-        <span class="loading-spinner"></span> Verifying...
-    </div>
-</div>
+<!-- ============================================================
+     COLORBENDS BACKGROUND
+     ============================================================ -->
+<div id="bg-container"></div>
 
-<!-- DASHBOARD -->
-<div id="dashboard" style="display:none;">
-    <div class="stats-bar">
-        <div class="stat-item"><div class="label">Total Owed</div><div class="stat-val" id="totalOwed">0</div></div>
-        <div class="stat-item"><div class="label">Total Paid</div><div class="stat-val" id="totalPaid" style="color: #10b981;">0</div></div>
-    </div>
-    <button style="background:#ef4444; margin-bottom: 20px;" onclick="rolloverMonth()">ROLL TO NEW MONTH</button>
-    <div class="grid" id="ledgerGrid"></div>
+<script>
+// ============================================================
+// COLORBENDS BACKGROUND - Three.js Implementation
+// ============================================================
+(function() {
+    const container = document.getElementById('bg-container');
     
-    <!-- Update Master PIN Section -->
-    <div class="panel update-pin-section" style="margin-top:20px;">
-        <h4>🔐 Update Admin PIN</h4>
-        <p style="font-size:0.85em; color:#94a3b8;">Change the master PIN used to access this dashboard.</p>
-        <input type="password" id="newMasterPin" placeholder="Enter new 4-6 digit PIN" maxlength="6" pattern="[0-9]*">
-        <button onclick="updateMasterPin()">Update Admin PIN</button>
-        <div id="pinUpdateStatus" style="font-size:0.85em; margin-top:8px; color:#94a3b8;"></div>
+    const scene = new THREE.Scene();
+    const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    
+    const renderer = new THREE.WebGLRenderer({
+        antialias: false,
+        powerPreference: 'high-performance',
+        alpha: true
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setClearColor(0x0f172a, 1);
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    renderer.domElement.style.display = 'block';
+    container.appendChild(renderer.domElement);
+    
+    function resize() {
+        const w = container.clientWidth || window.innerWidth;
+        const h = container.clientHeight || window.innerHeight;
+        renderer.setSize(w, h, false);
+    }
+    resize();
+    window.addEventListener('resize', resize);
+    
+    const MAX_COLORS = 8;
+    
+    const vertexShader = `
+        varying vec2 vUv;
+        void main() {
+            vUv = uv;
+            gl_Position = vec4(position, 1.0);
+        }
+    `;
+    
+    const fragmentShader = `
+        #define MAX_COLORS ${MAX_COLORS}
+        uniform vec2 uCanvas;
+        uniform float uTime;
+        uniform float uSpeed;
+        uniform vec2 uRot;
+        uniform int uColorCount;
+        uniform vec3 uColors[MAX_COLORS];
+        uniform float uScale;
+        uniform float uFrequency;
+        uniform float uWarpStrength;
+        uniform vec2 uPointer;
+        uniform float uMouseInfluence;
+        uniform float uParallax;
+        uniform float uNoise;
+        uniform int uIterations;
+        uniform float uIntensity;
+        uniform float uBandWidth;
+        varying vec2 vUv;
+
+        void main() {
+            float t = uTime * uSpeed;
+            vec2 p = vUv * 2.0 - 1.0;
+            p += uPointer * uParallax * 0.1;
+            vec2 rp = vec2(p.x * uRot.x - p.y * uRot.y, p.x * uRot.y + p.y * uRot.x);
+            vec2 q = vec2(rp.x * (uCanvas.x / uCanvas.y), rp.y);
+            q /= max(uScale, 0.0001);
+            q /= 0.5 + 0.2 * dot(q, q);
+            q += 0.2 * cos(t) - 7.56;
+            vec2 toward = (uPointer - rp);
+            q += toward * uMouseInfluence * 0.2;
+
+            for (int j = 0; j < 5; j++) {
+                if (j >= uIterations - 1) break;
+                vec2 rr = sin(1.5 * (q.yx * uFrequency) + 2.0 * cos(q * uFrequency));
+                q += (rr - q) * 0.15;
+            }
+
+            vec3 col = vec3(0.0);
+            float a = 1.0;
+
+            if (uColorCount > 0) {
+                vec2 s = q;
+                vec3 sumCol = vec3(0.0);
+                float cover = 0.0;
+                for (int i = 0; i < MAX_COLORS; ++i) {
+                    if (i >= uColorCount) break;
+                    s -= 0.01;
+                    vec2 r = sin(1.5 * (s.yx * uFrequency) + 2.0 * cos(s * uFrequency));
+                    float m0 = length(r + sin(5.0 * r.y * uFrequency - 3.0 * t + float(i)) / 4.0);
+                    float kBelow = clamp(uWarpStrength, 0.0, 1.0);
+                    float kMix = pow(kBelow, 0.3);
+                    float gain = 1.0 + max(uWarpStrength - 1.0, 0.0);
+                    vec2 disp = (r - s) * kBelow;
+                    vec2 warped = s + disp * gain;
+                    float m1 = length(warped + sin(5.0 * warped.y * uFrequency - 3.0 * t + float(i)) / 4.0);
+                    float m = mix(m0, m1, kMix);
+                    float w = 1.0 - exp(-uBandWidth / exp(uBandWidth * m));
+                    sumCol += uColors[i] * w;
+                    cover = max(cover, w);
+                }
+                col = clamp(sumCol, 0.0, 1.0);
+            } else {
+                vec2 s = q;
+                for (int k = 0; k < 3; ++k) {
+                    s -= 0.01;
+                    vec2 r = sin(1.5 * (s.yx * uFrequency) + 2.0 * cos(s * uFrequency));
+                    float m0 = length(r + sin(5.0 * r.y * uFrequency - 3.0 * t + float(k)) / 4.0);
+                    float kBelow = clamp(uWarpStrength, 0.0, 1.0);
+                    float kMix = pow(kBelow, 0.3);
+                    float gain = 1.0 + max(uWarpStrength - 1.0, 0.0);
+                    vec2 disp = (r - s) * kBelow;
+                    vec2 warped = s + disp * gain;
+                    float m1 = length(warped + sin(5.0 * warped.y * uFrequency - 3.0 * t + float(k)) / 4.0);
+                    float m = mix(m0, m1, kMix);
+                    col[k] = 1.0 - exp(-uBandWidth / exp(uBandWidth * m));
+                }
+            }
+
+            col *= uIntensity;
+
+            if (uNoise > 0.0001) {
+                float n = fract(sin(dot(gl_FragCoord.xy + vec2(uTime), vec2(12.9898, 78.233))) * 43758.5453123);
+                col += (n - 0.5) * uNoise;
+                col = clamp(col, 0.0, 1.0);
+            }
+
+            gl_FragColor = vec4(col, 1.0);
+        }
+    `;
+    
+    const colors = [
+        new THREE.Color(0x8a5cff),
+        new THREE.Color(0x6366f1),
+        new THREE.Color(0x3b82f6),
+        new THREE.Color(0x06b6d4),
+        new THREE.Color(0x10b981),
+        new THREE.Color(0xf59e0b),
+        new THREE.Color(0xf472b6)
+    ];
+    
+    const colorVecs = colors.map(c => c.clone());
+    while (colorVecs.length < MAX_COLORS) {
+        colorVecs.push(new THREE.Color(0, 0, 0));
+    }
+    const colorArray = colorVecs.map(c => new THREE.Vector3(c.r, c.g, c.b));
+    
+    const uniforms = {
+        uCanvas: { value: new THREE.Vector2(1, 1) },
+        uTime: { value: 0 },
+        uSpeed: { value: 0.15 },
+        uRot: { value: new THREE.Vector2(1, 0) },
+        uColorCount: { value: colors.length },
+        uColors: { value: colorArray },
+        uScale: { value: 1.0 },
+        uFrequency: { value: 1.2 },
+        uWarpStrength: { value: 1.0 },
+        uPointer: { value: new THREE.Vector2(0, 0) },
+        uMouseInfluence: { value: 1.0 },
+        uParallax: { value: 0.5 },
+        uNoise: { value: 0.05 },
+        uIterations: { value: 2 },
+        uIntensity: { value: 1.5 },
+        uBandWidth: { value: 8.0 }
+    };
+    
+    const material = new THREE.ShaderMaterial({
+        vertexShader: vertexShader,
+        fragmentShader: fragmentShader,
+        uniforms: uniforms,
+        transparent: false
+    });
+    
+    const geometry = new THREE.PlaneGeometry(2, 2);
+    const mesh = new THREE.Mesh(geometry, material);
+    scene.add(mesh);
+    
+    const pointerTarget = new THREE.Vector2(0, 0);
+    const pointerCurrent = new THREE.Vector2(0, 0);
+    let pointerSmooth = 8;
+    
+    container.addEventListener('pointermove', function(e) {
+        const rect = container.getBoundingClientRect();
+        const x = ((e.clientX - rect.left) / (rect.width || 1)) * 2 - 1;
+        const y = -(((e.clientY - rect.top) / (rect.height || 1)) * 2 - 1);
+        pointerTarget.set(x, y);
+    });
+    
+    container.addEventListener('touchmove', function(e) {
+        const touch = e.touches[0];
+        if (touch) {
+            const rect = container.getBoundingClientRect();
+            const x = ((touch.clientX - rect.left) / (rect.width || 1)) * 2 - 1;
+            const y = -(((touch.clientY - rect.top) / (rect.height || 1)) * 2 - 1);
+            pointerTarget.set(x, y);
+        }
+    }, { passive: true });
+    
+    const clock = new THREE.Clock();
+    let rotationAngle = 0;
+    const rotationSpeed = 0.03;
+    
+    function animate() {
+        const dt = clock.getDelta();
+        const elapsed = clock.getElapsedTime();
+        
+        uniforms.uTime.value = elapsed;
+        rotationAngle += rotationSpeed * dt;
+        const rad = rotationAngle;
+        uniforms.uRot.value.set(Math.cos(rad), Math.sin(rad));
+        
+        const cur = pointerCurrent;
+        const tgt = pointerTarget;
+        const amt = Math.min(1, dt * pointerSmooth);
+        cur.lerp(tgt, amt);
+        uniforms.uPointer.value.copy(cur);
+        
+        const w = container.clientWidth || window.innerWidth;
+        const h = container.clientHeight || window.innerHeight;
+        uniforms.uCanvas.value.set(w, h);
+        
+        renderer.render(scene, camera);
+        requestAnimationFrame(animate);
+    }
+    
+    animate();
+    
+    window.addEventListener('resize', function() {
+        const w = container.clientWidth || window.innerWidth;
+        const h = container.clientHeight || window.innerHeight;
+        renderer.setSize(w, h, false);
+        uniforms.uCanvas.value.set(w, h);
+    });
+    
+    window.addEventListener('beforeunload', function() {
+        geometry.dispose();
+        material.dispose();
+        renderer.dispose();
+        renderer.forceContextLoss();
+        if (renderer.domElement && renderer.domElement.parentElement === container) {
+            container.removeChild(renderer.domElement);
+        }
+    });
+})();
+</script>
+
+<!-- ============================================================
+     DASHBOARD CONTENT
+     ============================================================ -->
+<div class="dashboard-wrapper">
+
+    <!-- AUTH SCREEN -->
+    <div id="authScreen" class="panel">
+        <span class="logo-icon">🏢</span>
+        <h2>Owner/Admin Access</h2>
+        <p style="color: #94a3b8; font-size: 0.9em; margin-bottom: 12px;">Rent Collection Dashboard</p>
+        <input type="password" id="masterPin" placeholder="Enter dashboard access PIN">
+        <p class="access-note">This PIN is for the rent dashboard owner/admin to view and manage tenant records.</p>
+        <button onclick="checkMasterPin()">Access Dashboard</button>
+        <div id="loginError" class="login-error"></div>
+        <div id="loginLoading" style="display:none; text-align:center; margin-top:10px;">
+            <span class="loading-spinner"></span> Verifying...
+        </div>
     </div>
+
+    <!-- DASHBOARD -->
+    <div id="dashboard" style="display:none;">
+        <div class="stats-bar">
+            <div class="stat-item"><div class="label">Total Owed</div><div class="stat-val" id="totalOwed">0</div></div>
+            <div class="stat-item"><div class="label">Total Paid</div><div class="stat-val" id="totalPaid" style="color: #10b981;">0</div></div>
+        </div>
+        
+        <button class="btn-danger" onclick="rolloverMonth()">ROLL TO NEW MONTH</button>
+        
+        <div class="grid" id="ledgerGrid"></div>
+        
+        <!-- Update Master PIN Section -->
+        <div class="panel update-pin-section">
+            <h4>🔐 Update Admin PIN</h4>
+            <p style="font-size:0.85em; color:#94a3b8;">Change the master PIN used to access this dashboard.</p>
+            <input type="password" id="newMasterPin" placeholder="Enter new 4-6 digit PIN" maxlength="6" pattern="[0-9]*">
+            <button class="btn-success" onclick="updateMasterPin()">Update Admin PIN</button>
+            <div id="pinUpdateStatus" style="font-size:0.85em; margin-top:8px; color:#94a3b8;"></div>
+        </div>
+    </div>
+
 </div>
 
 <script>
@@ -102,8 +529,6 @@
     // MASTER PIN - STORED IN FIREBASE (NOT HARDCODED)
     // ============================================================
     const MASTER_PIN_PATH = 'system_config/admin_pin';
-
-    // Default PIN (only used if no PIN exists in Firebase)
     const DEFAULT_PIN = '126483';
 
     function getStoredMasterPin() {
@@ -113,7 +538,6 @@
                 if (pin) {
                     resolve(pin);
                 } else {
-                    // If no PIN in Firebase, set the default
                     db.ref(MASTER_PIN_PATH).set(DEFAULT_PIN);
                     resolve(DEFAULT_PIN);
                 }
@@ -183,9 +607,6 @@
             statusEl.textContent = '✅ Admin PIN updated successfully!';
             statusEl.style.color = '#10b981';
             document.getElementById('newMasterPin').value = '';
-            
-            // Update the stored pin in memory
-            console.log('Admin PIN updated in Firebase');
         } catch (error) {
             statusEl.textContent = '❌ Error updating PIN. Please try again.';
             statusEl.style.color = '#ef4444';
@@ -263,11 +684,11 @@
                         <div class="add-payment-row">
                             <input type="date" id="pdate-${id}" value="${todayStr}">
                             <input type="number" id="pamt-${id}" placeholder="Amount">
-                            <button onclick="addPayment('${id}')">Add</button>
+                            <button class="btn-success" onclick="addPayment('${id}')">Add</button>
                         </div>
 
                         ${contactHtml}
-                        <button style="background:#334155;" onclick="override('${id}')">Manual Override</button>
+                        <button class="btn-secondary" onclick="override('${id}')">Manual Override</button>
                     </div>`;
             });
             document.getElementById("totalOwed").innerText = gOwed;
@@ -361,7 +782,7 @@
     };
 
     // ============================================================
-    // ENTER KEY SUPPORT FOR LOGIN
+    // ENTER KEY SUPPORT
     // ============================================================
     document.addEventListener('DOMContentLoaded', function() {
         document.getElementById('masterPin').addEventListener('keypress', function(e) {
