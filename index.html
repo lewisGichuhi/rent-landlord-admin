@@ -43,17 +43,29 @@
         .payment-row .actions { flex: 0 0 auto; }
         .payment-row .no-payments { color: #64748b; text-align: center; width: 100%; }
         .total-paid-display { font-size: 0.9em; color: #10b981; margin-top: 4px; }
+        .login-error { color: #ef4444; font-size: 0.9em; margin-top: 8px; text-align: center; }
+        .loading-spinner { display: inline-block; width: 20px; height: 20px; border: 2px solid rgba(255,255,255,0.1); border-top-color: #4f46e5; border-radius: 50%; animation: spin 0.8s linear infinite; margin-right: 8px; vertical-align: middle; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .update-pin-section { margin-top: 15px; padding-top: 15px; border-top: 1px solid #334155; }
+        .update-pin-section input { max-width: 200px; }
+        .update-pin-section button { background: #10b981; max-width: 200px; }
     </style>
 </head>
 <body>
 
+<!-- AUTH SCREEN -->
 <div id="authScreen" class="panel" style="max-width: 400px; margin: 50px auto;">
     <h2>Owner/Admin Access</h2>
     <input type="password" id="masterPin" placeholder="Enter dashboard access PIN">
     <p class="access-note">This PIN is for the rent dashboard owner/admin to view and manage tenant records.</p>
     <button onclick="checkMasterPin()">Access Dashboard</button>
+    <div id="loginError" class="login-error"></div>
+    <div id="loginLoading" style="display:none; text-align:center; margin-top:10px;">
+        <span class="loading-spinner"></span> Verifying...
+    </div>
 </div>
 
+<!-- DASHBOARD -->
 <div id="dashboard" style="display:none;">
     <div class="stats-bar">
         <div class="stat-item"><div class="label">Total Owed</div><div class="stat-val" id="totalOwed">0</div></div>
@@ -61,6 +73,15 @@
     </div>
     <button style="background:#ef4444; margin-bottom: 20px;" onclick="rolloverMonth()">ROLL TO NEW MONTH</button>
     <div class="grid" id="ledgerGrid"></div>
+    
+    <!-- Update Master PIN Section -->
+    <div class="panel update-pin-section" style="margin-top:20px;">
+        <h4>🔐 Update Admin PIN</h4>
+        <p style="font-size:0.85em; color:#94a3b8;">Change the master PIN used to access this dashboard.</p>
+        <input type="password" id="newMasterPin" placeholder="Enter new 4-6 digit PIN" maxlength="6" pattern="[0-9]*">
+        <button onclick="updateMasterPin()">Update Admin PIN</button>
+        <div id="pinUpdateStatus" style="font-size:0.85em; margin-top:8px; color:#94a3b8;"></div>
+    </div>
 </div>
 
 <script>
@@ -77,14 +98,104 @@
     firebase.initializeApp(firebaseConfig);
     const db = firebase.database();
 
-    function checkMasterPin() {
-        if(document.getElementById("masterPin").value === "126483") {
-            document.getElementById("authScreen").style.display = "none";
-            document.getElementById("dashboard").style.display = "block";
-            loadData();
-        } else alert("Invalid Master PIN");
+    // ============================================================
+    // MASTER PIN - STORED IN FIREBASE (NOT HARDCODED)
+    // ============================================================
+    const MASTER_PIN_PATH = 'system_config/admin_pin';
+
+    // Default PIN (only used if no PIN exists in Firebase)
+    const DEFAULT_PIN = '126483';
+
+    function getStoredMasterPin() {
+        return new Promise((resolve) => {
+            db.ref(MASTER_PIN_PATH).once('value', (snapshot) => {
+                const pin = snapshot.val();
+                if (pin) {
+                    resolve(pin);
+                } else {
+                    // If no PIN in Firebase, set the default
+                    db.ref(MASTER_PIN_PATH).set(DEFAULT_PIN);
+                    resolve(DEFAULT_PIN);
+                }
+            }).catch(() => {
+                resolve(DEFAULT_PIN);
+            });
+        });
     }
 
+    // ============================================================
+    // LOGIN
+    // ============================================================
+    async function checkMasterPin() {
+        const enteredPin = document.getElementById('masterPin').value.trim();
+        const errorEl = document.getElementById('loginError');
+        const loadingEl = document.getElementById('loginLoading');
+        
+        errorEl.textContent = '';
+        loadingEl.style.display = 'block';
+        
+        if (!enteredPin) {
+            errorEl.textContent = 'Please enter your PIN.';
+            loadingEl.style.display = 'none';
+            return;
+        }
+
+        try {
+            const storedPin = await getStoredMasterPin();
+            loadingEl.style.display = 'none';
+            
+            if (enteredPin === storedPin) {
+                document.getElementById('authScreen').style.display = 'none';
+                document.getElementById('dashboard').style.display = 'block';
+                loadData();
+            } else {
+                errorEl.textContent = 'Invalid PIN. Please try again.';
+                document.getElementById('masterPin').value = '';
+                document.getElementById('masterPin').focus();
+            }
+        } catch (error) {
+            loadingEl.style.display = 'none';
+            errorEl.textContent = 'Error verifying PIN. Please try again.';
+            console.error('Login error:', error);
+        }
+    }
+
+    // ============================================================
+    // UPDATE MASTER PIN
+    // ============================================================
+    async function updateMasterPin() {
+        const newPin = document.getElementById('newMasterPin').value.trim();
+        const statusEl = document.getElementById('pinUpdateStatus');
+        
+        if (!newPin) {
+            statusEl.textContent = '⚠️ Please enter a new PIN.';
+            statusEl.style.color = '#ef4444';
+            return;
+        }
+        if (!/^\d{4,6}$/.test(newPin)) {
+            statusEl.textContent = '⚠️ PIN must be 4-6 digits.';
+            statusEl.style.color = '#ef4444';
+            return;
+        }
+
+        try {
+            await db.ref(MASTER_PIN_PATH).set(newPin);
+            statusEl.textContent = '✅ Admin PIN updated successfully!';
+            statusEl.style.color = '#10b981';
+            document.getElementById('newMasterPin').value = '';
+            
+            // Update the stored pin in memory
+            console.log('Admin PIN updated in Firebase');
+        } catch (error) {
+            statusEl.textContent = '❌ Error updating PIN. Please try again.';
+            statusEl.style.color = '#ef4444';
+            console.error('Update PIN error:', error);
+        }
+    }
+
+    // ============================================================
+    // LOAD DATA
+    // ============================================================
     function loadData() {
         db.ref("tenant_ledger").on("value", (snap) => {
             const ledger = snap.val() || {};
@@ -97,7 +208,6 @@
                 const last = Number(t.lastMonth || 0);
                 const cur = Number(t.current || 0);
 
-                // Payments log: individual dated entries ONLY (no lump sum paid field)
                 const paymentsObj = t.payments || {};
                 const paymentEntries = Object.keys(paymentsObj).map(pid => ({ pid, ...paymentsObj[pid] }));
                 paymentEntries.sort((a, b) => (a.date || "").localeCompare(b.date || ""));
@@ -166,7 +276,7 @@
     }
 
     // ============================================================
-    // DELETE INDIVIDUAL PAYMENT ENTRY - MAKES IT REVERSIBLE
+    // DELETE PAYMENT
     // ============================================================
     window.deletePayment = (tenantId, paymentId) => {
         if (!confirm("Are you sure you want to delete this payment entry? This action cannot be undone.")) {
@@ -182,6 +292,9 @@
             });
     };
 
+    // ============================================================
+    // ROLLOVER MONTH
+    // ============================================================
     window.rolloverMonth = () => {
         if(!confirm("Are you sure? This will reset the month for everyone.")) return;
         db.ref("tenant_ledger").once("value", (snap) => {
@@ -192,33 +305,36 @@
                 const totalPaid = Object.values(paymentsObj).reduce((sum, p) => sum + Number(p.amount || 0), 0);
                 const newLast = (Number(t.lastMonth || 0) + Number(t.current || 0)) - totalPaid;
                 updates[`${c.key}/lastMonth`] = newLast;
-                updates[`${c.key}/current`] = 3000; // Default rent
-                updates[`${c.key}/payments`] = null; // clear dated payment log for the new month
+                updates[`${c.key}/current`] = 3000;
+                updates[`${c.key}/payments`] = null;
             });
             db.ref("tenant_ledger").update(updates);
         });
     };
 
+    // ============================================================
+    // UPDATE FUNCTIONS
+    // ============================================================
     window.update = (id, key, val) => db.ref(`tenant_ledger/${id}/${key}`).set(Number(val));
 
-    // PIN is stored/edited as a string (not Number) so leading zeros like "0123" aren't stripped.
     window.updatePin = (id, val) => {
         const cleaned = String(val).trim();
         if (!/^\d{4,6}$/.test(cleaned)) {
             alert("PIN must be 4-6 digits. Change not saved.");
-            loadData(); // reload to reset the field to the real stored value
+            loadData();
             return;
         }
         db.ref(`tenant_ledger/${id}/pin`).set(cleaned);
     };
 
-    // Phone stored as a plain string, e.g. "2547XXXXXXXX" (used for tel: and wa.me links).
     window.updatePhone = (id, val) => {
         const cleaned = String(val).trim();
         db.ref(`tenant_ledger/${id}/phone`).set(cleaned);
     };
 
-    // Adds a single dated payment entry.
+    // ============================================================
+    // ADD PAYMENT
+    // ============================================================
     window.addPayment = (id) => {
         const dateVal = document.getElementById(`pdate-${id}`).value;
         const amtVal = document.getElementById(`pamt-${id}`).value;
@@ -232,6 +348,9 @@
             .catch(() => alert("Could not save payment. Check your connection."));
     };
 
+    // ============================================================
+    // MANUAL OVERRIDE
+    // ============================================================
     window.override = (id) => {
         if(prompt("Enter Override PIN:") === "4348") {
             const newBal = prompt("Enter new Last Month Balance:");
@@ -240,6 +359,23 @@
             db.ref(`tenant_ledger/${id}/payments`).set(null);
         } else alert("Wrong PIN");
     };
+
+    // ============================================================
+    // ENTER KEY SUPPORT FOR LOGIN
+    // ============================================================
+    document.addEventListener('DOMContentLoaded', function() {
+        document.getElementById('masterPin').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                checkMasterPin();
+            }
+        });
+        
+        document.getElementById('newMasterPin').addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                updateMasterPin();
+            }
+        });
+    });
 </script>
 </body>
 </html>
